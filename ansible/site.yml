@@ -1,0 +1,50 @@
+- hosts: localhost
+  vars:
+    terraform_dir: "{{ lookup('env', 'HOME') }}/notesapp/terraform"
+    metallb_ns: "metallb-system"
+
+  tasks:
+
+    - name: Enable ingress addon in minikube
+      command: minikube addons enable ingress
+
+    - name: Add metallb helm repo
+      command: helm repo add metallb https://metallb.github.io/metallb
+      register: helm_add
+      changed_when: "'already exists' not in helm_add.stderr | default('')"
+
+    - name: Helm repo update
+      command: helm repo update
+
+    - name: Create metallb namespace
+      command: kubectl create namespace {{ metallb_ns }}
+      register: ns_create
+      failed_when: false
+      changed_when: "'already exists' not in ns_create.stderr | default('')"
+
+    - name: Install MetalLB via Helm
+      command: helm install metallb metallb/metallb -n {{ metallb_ns }}
+      register: helm_install
+      failed_when: false
+      changed_when: "'cannot re-use a name that is still in use' not in helm_install.stderr | default('')"
+
+    - name: Apply MetalLB IP pool
+      command: kubectl apply -f {{ lookup('env', 'HOME') }}/notesapp/ansible/metallb-config.yaml
+
+    - name: Get minikube IP
+      command: minikube ip
+      register: mk_ip
+
+    - name: Show URL
+      debug:
+        msg: "NotesApp URL sera http://notes.{{ mk_ip.stdout }}.nip.io"
+
+    - name: Terraform init
+      command: terraform init
+      args:
+        chdir: "{{ terraform_dir }}"
+
+    - name: Terraform apply
+      command: terraform apply -auto-approve -var "minikube_ip={{ mk_ip.stdout }}"
+      args:
+        chdir: "{{ terraform_dir }}"

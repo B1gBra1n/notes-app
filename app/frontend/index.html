@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>NotesApp</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font-family: system-ui, Arial; margin: 2rem; max-width: 720px; }
+    h1 { margin-bottom: 0.5rem; }
+    .note { padding: 0.5rem 0; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; }
+    form { margin: 1rem 0; display: flex; gap: 0.5rem; }
+    input, button { padding: 0.5rem; }
+    #status { color: #888; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <h1>NotesApp</h1>
+  <p id="status">Chargement des notes…</p>
+
+  <form id="addForm">
+    <input type="text" id="noteText" placeholder="Écrire une note..." required>
+    <button type="submit">Ajouter</button>
+  </form>
+
+  <div id="notes"></div>
+
+  <script>
+    const apiBase = "/api";
+
+    async function fetchNotes() {
+      try {
+        const r = await fetch(apiBase + "/notes");
+        const data = await r.json();
+        document.getElementById("status").textContent = "Prêt";
+        renderNotes(data);
+      } catch (e) {
+        document.getElementById("status").textContent = "API indisponible";
+      }
+    }
+
+    function renderNotes(notes) {
+      const container = document.getElementById("notes");
+      container.innerHTML = "";
+      notes.forEach(n => {
+        const div = document.createElement("div");
+        div.className = "note";
+        div.innerHTML = `
+          <span>${n.id}. ${n.text}</span>
+          <span><button onclick="deleteNote(${n.id})">Supprimer</button></span>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    async function addNote(text) {
+      await fetch(apiBase + "/add", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text })
+      });
+      await fetchNotes();
+    }
+
+    async function deleteNote(id) {
+      await fetch(apiBase + "/delete/" + id, { method: "DELETE" });
+      await fetchNotes();
+    }
+
+    document.getElementById("addForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const t = document.getElementById("noteText");
+      if (t.value.trim().length === 0) return;
+      await addNote(t.value.trim());
+      t.value = "";
+    });
+
+    fetchNotes();
+  </script>
+</body>
+</html>
